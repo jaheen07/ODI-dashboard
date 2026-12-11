@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODI batting rankings</title>
+<meta name="claude:search" content="Interactive dark dashboard of the ICC ODI batsman rankings. Filter by country, rank tier or name and see the rank ladder, a dot plot by country, the points staircase, age against points, and a sortable player table. Resembles a cricket analytics scoreboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&amp;family=DM+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a night-match scoreboard. Left-aligned masthead, spotlight beside KPIs, then rank ladder, country dot plot, charts, table. */
+:root{
+  --bg:#0b0f0d; --panel:#121815; --panel2:#171f1b; --line:#243029; --ink:#eef1ea; --mute:#8b9a8f;
+  --ball:#e5484d; --gold:#f2b84b; --chalk:#d9e0d3;
+  --f-display:"Bricolage Grotesque","Helvetica Neue",Arial,sans-serif;
+  --f-body:"DM Sans","Helvetica Neue",Arial,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+body{background:radial-gradient(1200px 500px at 85% -10%,rgba(229,72,77,.10),transparent 60%),var(--bg)}
+h1,h2,h3{font-family:var(--f-display);margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1180px;margin:0 auto;padding:28px 20px 60px;display:flex;flex-direction:column;gap:20px}
+.mast{display:flex;flex-wrap:wrap;gap:16px 32px;justify-content:space-between;align-items:flex-end;border-bottom:1px solid var(--line);padding-bottom:18px}
+.mast h1{font-size:clamp(34px,6vw,64px);font-weight:800;letter-spacing:-.03em;line-height:.95}
+.mast h1 span{color:var(--ball)}
+.mast p{margin:8px 0 0;color:var(--mute);max-width:52ch}
+.stamp{font-family:var(--f-mono);font-size:12px;color:var(--mute);text-align:right}
+.stamp b{color:var(--chalk);font-weight:500}
+.filters{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.fgroup{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.flabel{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-right:4px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:13px;display:inline-flex;gap:7px;align-items:center;transition:border-color .15s,background .15s}
+.chip:hover{border-color:var(--mute)}
+.chip[aria-pressed="true"]{background:var(--chalk);color:#0b0f0d;border-color:var(--chalk)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.sel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;min-width:190px;cursor:pointer;color-scheme:dark}
+.sel:disabled{opacity:.55;cursor:not-allowed}
+.chip:disabled{opacity:.4;cursor:not-allowed}
+.reset{background:none;border:none;color:var(--gold);cursor:pointer;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+.panel h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--mute);font-size:13px;margin:4px 0 16px}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.6fr);gap:20px}
+.spot{position:relative;overflow:hidden;background:linear-gradient(155deg,#1c1315 0%,var(--panel) 55%);border-color:#3a2326}
+.spot .no{font-family:var(--f-display);font-weight:800;font-size:clamp(110px,16vw,190px);line-height:.8;letter-spacing:-.06em;color:var(--ball);opacity:.95}
+.spot .tag{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.spot .nm{font-family:var(--f-display);font-weight:700;font-size:30px;line-height:1.05;margin-top:14px}
+.spot .meta{color:var(--mute);margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spot .pts{font-family:var(--f-mono);font-size:34px;margin-top:14px;color:var(--gold)}
+.spot .pts small{font-size:12px;color:var(--mute);margin-left:6px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-content:start}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}
+.kpi .k{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.kpi .v{font-family:var(--f-display);font-size:38px;font-weight:700;letter-spacing:-.03em;margin-top:6px;font-variant-numeric:tabular-nums}
+.kpi .n{font-size:12px;color:var(--mute);margin-top:2px}
+.ladder{display:flex;flex-direction:column;gap:3px}
+.tierrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:12px 0 4px;display:flex;align-items:center;gap:10px}
+.tierrow::after{content:"";flex:1;border-top:1px dashed var(--line)}
+.lrow{display:grid;grid-template-columns:34px minmax(120px,210px) 1fr 58px;gap:10px;align-items:center;padding:4px 6px;border-radius:8px}
+.lrow:hover{background:var(--panel2)}
+.lrow .rk{font-family:var(--f-mono);color:var(--mute);text-align:right}
+.lrow .who{display:flex;gap:8px;align-items:center;min-width:0}
+.lrow .who span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .who i{font-style:normal;color:var(--mute);font-size:12px}
+.track{height:12px;background:#0e1411;border-radius:6px;overflow:hidden}
+.bar{height:100%;border-radius:6px;transition:width .5s cubic-bezier(.2,.8,.2,1)}
+.lrow .pt{font-family:var(--f-mono);text-align:right;font-variant-numeric:tabular-nums}
+.vacant{font-family:var(--f-mono);font-size:12px;color:var(--mute);padding:4px 6px 4px 50px;border:1px dashed var(--line);border-radius:8px;margin:2px 0}
+.note{font-size:12px;color:var(--mute);margin-top:12px}
+.strip{display:grid;grid-template-columns:116px 1fr;gap:6px 12px;align-items:center}
+.strip .cn{display:flex;gap:8px;align-items:center;font-size:14px}
+.strip .cn small{color:var(--mute);font-family:var(--f-mono);font-size:11px}
+.axis{position:relative;height:16px;font-family:var(--f-mono);font-size:11px;color:var(--mute)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.lane{position:relative;height:34px;border-top:1px solid var(--line)}
+.lane::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed #1c2721}
+.gl{position:absolute;top:0;bottom:0;border-left:1px solid #18221d}
+.pd{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;display:grid;place-items:center;font-family:var(--f-mono);font-size:10px;font-weight:500;color:#0b0f0d;border:2px solid var(--bg);transition:opacity .2s}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.seg{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px;margin:8px 0 6px}
+.seg div{display:grid;place-items:center;font-family:var(--f-mono);font-size:11px;color:#0b0f0d;min-width:0}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin-bottom:14px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:6px}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--f-mono);font-size:11px;fill:var(--mute)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:900px;font-size:13.5px}
+th{position:sticky;top:0;background:var(--panel2);text-align:left;font-family:var(--f-mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);padding:10px 12px;cursor:pointer;white-space:nowrap;user-select:none}
+th:hover{color:var(--ink)}
+th[aria-sort="ascending"]::after{content:" \25B2";color:var(--gold)}
+th[aria-sort="descending"]::after{content:" \25BC";color:var(--gold)}
+td{padding:9px 12px;border-top:1px solid var(--line);white-space:nowrap}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr:hover td{background:var(--panel2)}
+.pill{font-family:var(--f-mono);font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.pill.hi{border-color:var(--gold);color:var(--gold)}
+.empty{color:var(--mute);padding:24px;text-align:center}
+#tip{position:fixed;pointer-events:none;background:#000;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.4;z-index:9;opacity:0;transition:opacity .1s;max-width:240px}
+#tip b{font-family:var(--f-display);font-size:14px}
+@media (max-width:860px){
+  .top,.grid2,.pair{grid-template-columns:1fr}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lrow{grid-template-columns:28px minmax(90px,150px) 1fr 48px}
+  .strip{grid-template-columns:1fr}
+}
+</style>
+
+<main class="wrap">
+  <header class="mast">
+    <div>
+      <h1>ODI batting<br><span>rankings</span></h1>
+      <p>Fourteen batters ranked by rating points. Pick a country, a player or a tier and every chart, figure and table below follows.</p>
+    </div>
+    <div class="stamp">Source <b>icc_odi_batsman_ranking</b><br>Joined with country, player, tier and points band tables<br>Ages as of <b id="today">11 Dec 2026</b></div>
+  </header>
+
+  <section class="filters" aria-label="Filters">
+    <label class="fgroup" for="fcs"><span class="flabel">Country</span><select class="sel" id="fcs" title=""><option value="">All countries</option><option value="India">India</option><option value="England">England</option><option value="Afghanistan">Afghanistan</option><option value="Pakistan">Pakistan</option><option value="New Zealand">New Zealand</option><option value="Sri Lanka">Sri Lanka</option><option value="West Indies">West Indies</option></select></label>
+    <label class="fgroup" for="fps"><span class="flabel">Player</span><select class="sel" id="fps"><option value="">All players</option><option value="Shubman Gill">Shubman Gill</option><option value="Daryl Mitchell">Daryl Mitchell</option><option value="Virat Kohli">Virat Kohli</option><option value="Ben Duckett">Ben Duckett</option><option value="Ibrahim Zadran">Ibrahim Zadran</option><option value="Rohit Sharma">Rohit Sharma</option><option value="Shai Hope">Shai Hope</option><option value="Babar Azam">Babar Azam</option><option value="Kusal Mendis">Kusal Mendis</option><option value="Joe Root">Joe Root</option><option value="KL Rahul">KL Rahul</option><option value="Harry Brook">Harry Brook</option><option value="Salman Agha">Salman Agha</option><option value="Rahmanullah Gurbaz">Rahmanullah Gurbaz</option></select></label>
+    <div class="fgroup" id="ft"><span class="flabel">Tier</span><button class="chip" type="button" aria-pressed="false" data-t="Top 5">Top 5</button><button class="chip" type="button" aria-pressed="false" data-t="6-10">6-10</button><button class="chip" type="button" aria-pressed="false" data-t="11-15">11-15</button></div>
+    <button class="reset" id="reset" type="button">Clear filters</button>
+  </section>
+
+  <section class="top">
+    <div class="panel spot" id="spot"><div class="tag">World No.1</div><div class="no">1</div><div class="nm">Shubman Gill</div><div class="meta"><i class="dot" style="background:#4C8DF6"></i>India <span class="pill">Top 5</span> <span class="pill">750+</span></div><div class="pts">806<small>points, leads next by 28</small></div></div>
+    <div class="kpis" id="kpis"><div class="kpi"><div class="k">Batters</div><div class="v">14</div><div class="n">of 14 ranked</div></div><div class="kpi"><div class="k">Countries</div><div class="v">7</div><div class="n">of 7 represented</div></div><div class="kpi"><div class="k">Average points</div><div class="v">697.3</div><div class="n">mean rating</div></div><div class="kpi"><div class="k">Median points</div><div class="v">685.5</div><div class="n">middle batter</div></div><div class="kpi"><div class="k">Spread</div><div class="v">188</div><div class="n">highest minus lowest</div></div><div class="kpi"><div class="k">Top 10 share</div><div class="v">71%</div><div class="n">10 inside the top 10</div></div></div>
+  </section>
+
+  <section class="panel">
+    <h2>The ladder</h2>
+    <p class="sub">Every ranked batter by points. Bars start at 600 so small gaps stay visible.</p>
+    <div class="ladder" id="ladder"><div class="tierrow">Top 5</div><div class="lrow" data-r="1"><div class="rk">1</div><div class="who"><i class="dot" style="background:#4C8DF6"></i><span>Shubman Gill</span><i>IND</i></div><div class="track"><div class="bar" style="width:100%;background:#4C8DF6"></div></div><div class="pt">806</div></div><div class="lrow" data-r="2"><div class="rk">2</div><div class="who"><i class="dot" style="background:#9AA7B8"></i><span>Daryl Mitchell</span><i>NZ</i></div><div class="track"><div class="bar" style="width:86.40776699029125%;background:#9AA7B8"></div></div><div class="pt">778</div></div><div class="lrow" data-r="3"><div class="rk">3</div><div class="who"><i class="dot" style="background:#4C8DF6"></i><span>Virat Kohli</span><i>IND</i></div><div class="track"><div class="bar" style="width:76.2135922330097%;background:#4C8DF6"></div></div><div class="pt">757</div></div><div class="lrow" data-r="4"><div class="rk">4</div><div class="who"><i class="dot" style="background:#E0527A"></i><span>Ben Duckett</span><i>ENG</i></div><div class="track"><div class="bar" style="width:74.75728155339806%;background:#E0527A"></div></div><div class="pt">754</div></div><div class="lrow" data-r="5"><div class="rk">5</div><div class="who"><i class="dot" style="background:#3FBF8F"></i><span>Ibrahim Zadran</span><i>AFG</i></div><div class="track"><div class="bar" style="width:73.7864077669903%;background:#3FBF8F"></div></div><div class="pt">752</div></div><div class="tierrow">6-10</div><div class="lrow" data-r="6"><div class="rk">6</div><div class="who"><i class="dot" style="background:#4C8DF6"></i><span>Rohit Sharma</span><i>IND</i></div><div class="track"><div class="bar" style="width:64.07766990291263%;background:#4C8DF6"></div></div><div class="pt">732</div></div><div class="lrow" data-r="7"><div class="rk">7</div><div class="who"><i class="dot" style="background:#B57BFF"></i><span>Shai Hope</span><i>WI</i></div><div class="track"><div class="bar" style="width:53.398058252427184%;background:#B57BFF"></div></div><div class="pt">710</div></div><div class="lrow" data-r="8"><div class="rk">8</div><div class="who"><i class="dot" style="background:#5BD0D8"></i><span>Babar Azam</span><i>PAK</i></div><div class="track"><div class="bar" style="width:29.61165048543689%;background:#5BD0D8"></div></div><div class="pt">661</div></div><div class="lrow" data-r="9"><div class="rk">9</div><div class="who"><i class="dot" style="background:#F29A4B"></i><span>Kusal Mendis</span><i>SL</i></div><div class="track"><div class="bar" style="width:23.78640776699029%;background:#F29A4B"></div></div><div class="pt">649</div></div><div class="lrow" data-r="10"><div class="rk">10</div><div class="who"><i class="dot" style="background:#E0527A"></i><span>Joe Root</span><i>ENG</i></div><div class="track"><div class="bar" style="width:21.844660194174757%;background:#E0527A"></div></div><div class="pt">645</div></div><div class="tierrow">11-15</div><div class="lrow" data-r="11"><div class="rk">11</div><div class="who"><i class="dot" style="background:#4C8DF6"></i><span>KL Rahul</span><i>IND</i></div><div class="track"><div class="bar" style="width:21.35922330097087%;background:#4C8DF6"></div></div><div class="pt">644</div></div><div class="lrow" data-r="12"><div class="rk">12</div><div class="who"><i class="dot" style="background:#E0527A"></i><span>Harry Brook</span><i>ENG</i></div><div class="track"><div class="bar" style="width:16.50485436893204%;background:#E0527A"></div></div><div class="pt">634</div></div><div class="vacant">Rank 13 is not in the source data</div><div class="lrow" data-r="14"><div class="rk">14</div><div class="who"><i class="dot" style="background:#5BD0D8"></i><span>Salman Agha</span><i>PAK</i></div><div class="track"><div class="bar" style="width:10.679611650485436%;background:#5BD0D8"></div></div><div class="pt">622</div></div><div class="lrow" data-r="15"><div class="rk">15</div><div class="who"><i class="dot" style="background:#3FBF8F"></i><span>Rahmanullah Gurbaz</span><i>AFG</i></div><div class="track"><div class="bar" style="width:8.737864077669903%;background:#3FBF8F"></div></div><div class="pt">618</div></div></div>
+    <p class="note" id="vnote">Rank 13 does not appear in the rankings table. Rank 14 follows rank 12.</p>
+  </section>
+
+
+  <section class="pair">
+  <div class="panel">
+    <h2>The points staircase</h2>
+    <p class="sub" id="stairsub">Points by rank. The biggest drop is 49 points going into Babar Azam at #8; the smallest is 1 point into KL Rahul at #11.</p>
+    <div id="stairs"><svg viewBox="0 0 560 300" role="img" aria-label="Points by rank"><line x1="44" x2="544" y1="266" y2="266" stroke="#1c2721"></line><text x="36" y="270" text-anchor="end">600</text><line x1="44" x2="544" y1="209.63636363636363" y2="209.63636363636363" stroke="#1c2721"></line><text x="36" y="213.63636363636363" text-anchor="end">650</text><line x1="44" x2="544" y1="153.27272727272725" y2="153.27272727272725" stroke="#1c2721"></line><text x="36" y="157.27272727272725" text-anchor="end">700</text><line x1="44" x2="544" y1="96.9090909090909" y2="96.9090909090909" stroke="#1c2721"></line><text x="36" y="100.9090909090909" text-anchor="end">750</text><line x1="44" x2="544" y1="40.54545454545455" y2="40.54545454545455" stroke="#1c2721"></line><text x="36" y="44.54545454545455" text-anchor="end">800</text><text x="44" y="288" text-anchor="middle">1</text><text x="79.71428571428572" y="288" text-anchor="middle">2</text><text x="115.42857142857143" y="288" text-anchor="middle">3</text><text x="151.14285714285714" y="288" text-anchor="middle">4</text><text x="186.85714285714286" y="288" text-anchor="middle">5</text><text x="222.57142857142858" y="288" text-anchor="middle">6</text><text x="258.2857142857143" y="288" text-anchor="middle">7</text><text x="294" y="288" text-anchor="middle">8</text><text x="329.7142857142857" y="288" text-anchor="middle">9</text><text x="365.42857142857144" y="288" text-anchor="middle">10</text><text x="401.14285714285717" y="288" text-anchor="middle">11</text><text x="436.85714285714283" y="288" text-anchor="middle">12</text><text x="472.57142857142856" y="288" text-anchor="middle">13</text><text x="508.2857142857143" y="288" text-anchor="middle">14</text><text x="544" y="288" text-anchor="middle">15</text><path d="M44,266 L44,33.78181818181818 L79.71428571428572,65.34545454545454 L115.42857142857143,89.01818181818182 L151.14285714285714,92.39999999999999 L186.85714285714286,94.65454545454546 L222.57142857142858,117.2 L258.2857142857143,142 L294,197.23636363636365 L329.7142857142857,210.76363636363635 L365.42857142857144,215.27272727272725 L401.14285714285717,216.4 L436.85714285714283,227.6727272727273 L508.2857142857143,241.20000000000002 L544,245.70909090909092 L544,266Z" fill="rgba(229,72,77,.10)"></path><polyline points="44,33.78181818181818 79.71428571428572,65.34545454545454 115.42857142857143,89.01818181818182 151.14285714285714,92.39999999999999 186.85714285714286,94.65454545454546 222.57142857142858,117.2 258.2857142857143,142 294,197.23636363636365 329.7142857142857,210.76363636363635 365.42857142857144,215.27272727272725 401.14285714285717,216.4 436.85714285714283,227.6727272727273 508.2857142857143,241.20000000000002 544,245.70909090909092" fill="none" stroke="#e5484d" stroke-width="2"></polyline><line x1="472.57142857142856" x2="472.57142857142856" y1="18" y2="266" stroke="#3a4a40" stroke-dasharray="3 4"></line><text x="472.57142857142856" y="28" text-anchor="middle">13 vacant</text><circle class="sd" data-r="1" cx="44" cy="33.78181818181818" r="5.5" fill="#4C8DF6" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="2" cx="79.71428571428572" cy="65.34545454545454" r="5.5" fill="#9AA7B8" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="3" cx="115.42857142857143" cy="89.01818181818182" r="5.5" fill="#4C8DF6" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="4" cx="151.14285714285714" cy="92.39999999999999" r="5.5" fill="#E0527A" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="5" cx="186.85714285714286" cy="94.65454545454546" r="5.5" fill="#3FBF8F" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="6" cx="222.57142857142858" cy="117.2" r="5.5" fill="#4C8DF6" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="7" cx="258.2857142857143" cy="142" r="5.5" fill="#B57BFF" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="8" cx="294" cy="197.23636363636365" r="7" fill="#5BD0D8" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="9" cx="329.7142857142857" cy="210.76363636363635" r="5.5" fill="#F29A4B" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="10" cx="365.42857142857144" cy="215.27272727272725" r="5.5" fill="#E0527A" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="11" cx="401.14285714285717" cy="216.4" r="5.5" fill="#4C8DF6" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="12" cx="436.85714285714283" cy="227.6727272727273" r="5.5" fill="#E0527A" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="14" cx="508.2857142857143" cy="241.20000000000002" r="5.5" fill="#5BD0D8" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><circle class="sd" data-r="15" cx="544" cy="245.70909090909092" r="5.5" fill="#3FBF8F" stroke="#0b0f0d" stroke-width="2" opacity="1"></circle><text x="304" y="187.23636363636365" style="fill:#f2b84b">biggest step: 49 points</text></svg></div>
+  </div>
+
+  <div class="panel">
+    <h2>Where each country sits</h2>
+    <p class="sub">One dot per batter, numbered by rank, placed by points.</p>
+    <div class="strip" id="strip"><div></div><div class="axis"><span style="left:0%">600</span><span style="left:22.727272727272727%">650</span><span style="left:45.45454545454545%">700</span><span style="left:68.18181818181817%">750</span><span style="left:90.9090909090909%">800</span></div><div class="cn"><i class="dot" style="background:#4C8DF6"></i>India <small>4</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="1" style="left:93.63636363636364%;background:#4C8DF6;opacity:1">1</div><div class="pd" data-r="3" style="left:71.36363636363636%;background:#4C8DF6;opacity:1">3</div><div class="pd" data-r="6" style="left:60%;background:#4C8DF6;opacity:1">6</div><div class="pd" data-r="11" style="left:20%;background:#4C8DF6;opacity:1">11</div></div><div class="cn"><i class="dot" style="background:#E0527A"></i>England <small>3</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="4" style="left:70%;background:#E0527A;opacity:1">4</div><div class="pd" data-r="10" style="left:20.454545454545457%;background:#E0527A;opacity:1">10</div><div class="pd" data-r="12" style="left:15.454545454545453%;background:#E0527A;opacity:1">12</div></div><div class="cn"><i class="dot" style="background:#3FBF8F"></i>Afghanistan <small>2</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="5" style="left:69.0909090909091%;background:#3FBF8F;opacity:1">5</div><div class="pd" data-r="15" style="left:8.181818181818182%;background:#3FBF8F;opacity:1">15</div></div><div class="cn"><i class="dot" style="background:#5BD0D8"></i>Pakistan <small>2</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="8" style="left:27.727272727272727%;background:#5BD0D8;opacity:1">8</div><div class="pd" data-r="14" style="left:10%;background:#5BD0D8;opacity:1">14</div></div><div class="cn"><i class="dot" style="background:#9AA7B8"></i>New Zealand <small>1</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="2" style="left:80.9090909090909%;background:#9AA7B8;opacity:1">2</div></div><div class="cn"><i class="dot" style="background:#F29A4B"></i>Sri Lanka <small>1</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="9" style="left:22.272727272727273%;background:#F29A4B;opacity:1">9</div></div><div class="cn"><i class="dot" style="background:#B57BFF"></i>West Indies <small>1</small></div><div class="lane"><div class="gl" style="left:0%"></div><div class="gl" style="left:22.727272727272727%"></div><div class="gl" style="left:45.45454545454545%"></div><div class="gl" style="left:68.18181818181817%"></div><div class="gl" style="left:90.9090909090909%"></div><div class="pd" data-r="7" style="left:50%;background:#B57BFF;opacity:1">7</div></div></div>
+  </div>
+
+  </section>
+
+  <section class="panel">
+    <h2>All batters</h2>
+    <p class="sub">Click a column heading to sort.</p>
+    <div class="tablewrap"><table id="tbl"><thead><tr><th data-k="rank" tabindex="0" aria-sort="ascending">Rank</th><th data-k="name" tabindex="0" aria-sort="none">Player</th><th data-k="country" tabindex="0" aria-sort="none">Country</th><th data-k="region" tabindex="0" aria-sort="none">Region</th><th data-k="points" tabindex="0" aria-sort="none">Points</th><th data-k="gapTop" tabindex="0" aria-sort="none">Gap to #1</th><th data-k="gapAbove" tabindex="0" aria-sort="none">Gap above</th><th data-k="inCountry" tabindex="0" aria-sort="none">In country</th><th data-k="band" tabindex="0" aria-sort="none">Band</th><th data-k="hand" tabindex="0" aria-sort="none">Hand</th><th data-k="role" tabindex="0" aria-sort="none">Role</th><th data-k="age" tabindex="0" aria-sort="none">Age</th></tr></thead><tbody><tr data-r="1"><td class="num">1</td><td>Shubman Gill</td><td><i class="dot" style="background:#4C8DF6"></i> India</td><td>Asia</td><td class="num">806</td><td class="num">0</td><td class="num">0</td><td class="num">#1</td><td><span class="pill hi">750+</span></td><td>Right</td><td>Batter</td><td class="num">27</td></tr><tr data-r="2"><td class="num">2</td><td>Daryl Mitchell</td><td><i class="dot" style="background:#9AA7B8"></i> New Zealand</td><td>Oceania</td><td class="num">778</td><td class="num">-28</td><td class="num">-28</td><td class="num">#1</td><td><span class="pill hi">750+</span></td><td>Right</td><td>Batter</td><td class="num">35</td></tr><tr data-r="3"><td class="num">3</td><td>Virat Kohli</td><td><i class="dot" style="background:#4C8DF6"></i> India</td><td>Asia</td><td class="num">757</td><td class="num">-49</td><td class="num">-21</td><td class="num">#2</td><td><span class="pill hi">750+</span></td><td>Right</td><td>Batter</td><td class="num">38</td></tr><tr data-r="4"><td class="num">4</td><td>Ben Duckett</td><td><i class="dot" style="background:#E0527A"></i> England</td><td>Europe</td><td class="num">754</td><td class="num">-52</td><td class="num">-3</td><td class="num">#1</td><td><span class="pill hi">750+</span></td><td>Left</td><td>Batter</td><td class="num">32</td></tr><tr data-r="5"><td class="num">5</td><td>Ibrahim Zadran</td><td><i class="dot" style="background:#3FBF8F"></i> Afghanistan</td><td>Asia</td><td class="num">752</td><td class="num">-54</td><td class="num">-2</td><td class="num">#1</td><td><span class="pill hi">750+</span></td><td>Right</td><td>Batter</td><td class="num">24</td></tr><tr data-r="6"><td class="num">6</td><td>Rohit Sharma</td><td><i class="dot" style="background:#4C8DF6"></i> India</td><td>Asia</td><td class="num">732</td><td class="num">-74</td><td class="num">-20</td><td class="num">#3</td><td><span class="pill">700-749</span></td><td>Right</td><td>Batter</td><td class="num">39</td></tr><tr data-r="7"><td class="num">7</td><td>Shai Hope</td><td><i class="dot" style="background:#B57BFF"></i> West Indies</td><td>Americas</td><td class="num">710</td><td class="num">-96</td><td class="num">-22</td><td class="num">#1</td><td><span class="pill">700-749</span></td><td>Left</td><td>Batter</td><td class="num">39</td></tr><tr data-r="8"><td class="num">8</td><td>Babar Azam</td><td><i class="dot" style="background:#5BD0D8"></i> Pakistan</td><td>Asia</td><td class="num">661</td><td class="num">-145</td><td class="num">-49</td><td class="num">#1</td><td><span class="pill">650-699</span></td><td>Left</td><td>Batter</td><td class="num">33</td></tr><tr data-r="9"><td class="num">9</td><td>Kusal Mendis</td><td><i class="dot" style="background:#F29A4B"></i> Sri Lanka</td><td>Asia</td><td class="num">649</td><td class="num">-157</td><td class="num">-12</td><td class="num">#1</td><td><span class="pill">Below 650</span></td><td>Left</td><td>Batter</td><td class="num">38</td></tr><tr data-r="10"><td class="num">10</td><td>Joe Root</td><td><i class="dot" style="background:#E0527A"></i> England</td><td>Europe</td><td class="num">645</td><td class="num">-161</td><td class="num">-4</td><td class="num">#2</td><td><span class="pill">Below 650</span></td><td>Right</td><td>Batter</td><td class="num">35</td></tr><tr data-r="11"><td class="num">11</td><td>KL Rahul</td><td><i class="dot" style="background:#4C8DF6"></i> India</td><td>Asia</td><td class="num">644</td><td class="num">-162</td><td class="num">-1</td><td class="num">#4</td><td><span class="pill">Below 650</span></td><td>Right</td><td>Wicketkeeper Batter</td><td class="num">34</td></tr><tr data-r="12"><td class="num">12</td><td>Harry Brook</td><td><i class="dot" style="background:#E0527A"></i> England</td><td>Europe</td><td class="num">634</td><td class="num">-172</td><td class="num">-10</td><td class="num">#3</td><td><span class="pill">Below 650</span></td><td>Right</td><td>Batter</td><td class="num">27</td></tr><tr data-r="14"><td class="num">14</td><td>Salman Agha</td><td><i class="dot" style="background:#5BD0D8"></i> Pakistan</td><td>Asia</td><td class="num">622</td><td class="num">-184</td><td class="num">-12</td><td class="num">#2</td><td><span class="pill">Below 650</span></td><td>Left</td><td>Wicketkeeper Batter</td><td class="num">36</td></tr><tr data-r="15"><td class="num">15</td><td>Rahmanullah Gurbaz</td><td><i class="dot" style="background:#3FBF8F"></i> Afghanistan</td><td>Asia</td><td class="num">618</td><td class="num">-188</td><td class="num">-4</td><td class="num">#2</td><td><span class="pill">Below 650</span></td><td>Right</td><td>Wicketkeeper Batter</td><td class="num">25</td></tr></tbody></table></div>
+  </section>
+</main>
+<div id="tip" role="tooltip" style=""></div>
+
+<script>
+/* Data: the five uploaded CSVs, embedded as-is. */
+var P=[[1,"Shubman Gill","India",806],[2,"Daryl Mitchell","New Zealand",778],[3,"Virat Kohli","India",757],[4,"Ben Duckett","England",754],[5,"Ibrahim Zadran","Afghanistan",752],[6,"Rohit Sharma","India",732],[7,"Shai Hope","West Indies",710],[8,"Babar Azam","Pakistan",661],[9,"Kusal Mendis","Sri Lanka",649],[10,"Joe Root","England",645],[11,"KL Rahul","India",644],[12,"Harry Brook","England",634],[14,"Salman Agha","Pakistan",622],[15,"Rahmanullah Gurbaz","Afghanistan",618]];
+var TIERS=[[1,5,"Top 5"],[6,10,"6-10"],[11,15,"11-15"]];
+var BANDS=[[750,9999,"750+"],[700,749,"700-749"],[650,699,"650-699"],[0,649,"Below 650"]];
+var CTRY={"India":["IND","Asia","Full Member"],"Pakistan":["PAK","Asia","Full Member"],"Sri Lanka":["SL","Asia","Full Member"],"Afghanistan":["AFG","Asia","Full Member"],"New Zealand":["NZ","Oceania","Full Member"],"England":["ENG","Europe","Full Member"],"West Indies":["WI","Americas","Full Member"]};
+var PD={"Ibrahim Zadran":["12-12-01","Right","Opener","Batter",0],"Rahmanullah Gurbaz":["28-11-01","Right","Opener","Wicketkeeper Batter",1],"Ben Duckett":["17-10-94","Left","Opener","Batter",0],"Joe Root":["30-12-90","Right","Middle Order","Batter",0],"Harry Brook":["22-02-99","Right","Middle Order","Batter",0],"Shubman Gill":["08-09-99","Right","Opener","Batter",0],"Virat Kohli":["05-11-88","Right","Top Order","Batter",0],"Rohit Sharma":["30-04-87","Right","Opener","Batter",0],"KL Rahul":["18-04-92","Right","Middle Order","Wicketkeeper Batter",1],"Daryl Mitchell":["20-05-91","Right","Middle Order","Batter",0],"Shai Hope":["23-03-87","Left","Opener","Batter",0],"Babar Azam":["17-02-93","Left","Middle Order","Batter",0],"Kusal Mendis":["03-08-88","Left","Top Order","Batter",0],"Salman Agha":["25-06-90","Left","Middle Order","Wicketkeeper Batter",1]};
+var CC={"India":"#4C8DF6","New Zealand":"#9AA7B8","England":"#E0527A","Afghanistan":"#3FBF8F","West Indies":"#B57BFF","Pakistan":"#5BD0D8","Sri Lanka":"#F29A4B"};
+
+var NOW=new Date();
+document.getElementById("today").textContent=NOW.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+function ageOf(s){var a=s.split("-"),y=+a[2];y+=y<=26?2000:1900;var d=new Date(y,+a[1]-1,+a[0]);var n=NOW.getFullYear()-d.getFullYear();var m=NOW.getMonth()-d.getMonth();if(m<0||(m===0&&NOW.getDate()<d.getDate()))n--;return n}
+function pick(tbl,v,lo,hi){for(var i=0;i<tbl.length;i++)if(v>=tbl[i][lo]&&v<=tbl[i][hi])return tbl[i][2];return"-"}
+
+var maxPts=Math.max.apply(null,P.map(function(r){return r[3]}));
+var ROWS=P.map(function(r,i){
+  var c=CTRY[r[2]],d=PD[r[1]];
+  return {rank:r[0],name:r[1],country:r[2],points:r[3],tier:pick(TIERS,r[0],0,1),band:pick(BANDS,r[3],0,1),
+    code:c[0],region:c[1],status:c[2],dob:d[0],hand:d[1],pos:d[2],role:d[3],wk:!!d[4],age:ageOf(d[0]),
+    gapTop:maxPts-r[3],gapAbove:i?P[i-1][3]-r[3]:0}
+});
+var cnt={};ROWS.forEach(function(r){cnt[r.country]=(cnt[r.country]||0)+1;r.inCountry=cnt[r.country]});
+var COUNTRIES=Object.keys(CC).sort(function(a,b){return ROWS.filter(function(r){return r.country===b}).length-ROWS.filter(function(r){return r.country===a}).length||a.localeCompare(b)});
+
+var byRank={},byName={};ROWS.forEach(function(r){byRank[r.rank]=r;byName[r.name]=r});
+var F={c:"",p:"",t:""},SORT={k:"rank",dir:1};
+var $=function(id){return document.getElementById(id)};
+function dotc(c){return '<i class="dot" style="background:'+CC[c]+'"></i>'}
+function avg(a){return a.length?a.reduce(function(s,x){return s+x},0)/a.length:0}
+function median(a){if(!a.length)return 0;var s=a.slice().sort(function(x,y){return x-y}),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2}
+function anyF(){return !!(F.c||F.p||F.t)}
+function inF(r){if(F.p)return r.name===F.p;return (!F.c||r.country===F.c)&&(!F.t||r.tier===F.t)}
+function tipHTML(r){return '<b>#'+r.rank+' '+r.name+'</b><br>'+r.country+' ('+r.code+')<br>'+r.points+' points<br>'+(r.gapTop?r.gapTop+' behind No.1':'World No.1')+(r.gapAbove?', '+r.gapAbove+' behind #'+(r.rank===14?12:r.rank-1):'')+'<br>'+r.hand+'-hand, '+r.pos+', age '+r.age}
+
+/* Filters */
+function opt(v,t){return '<option value="'+v+'">'+t+'</option>'}
+function playerOptions(){
+  var list=ROWS.filter(function(r){return !F.c||r.country===F.c});
+  $("fps").innerHTML=opt("","All players")+list.map(function(r){return opt(r.name,r.name)}).join("");
+}
+function buildFilters(){
+  $("fcs").innerHTML=opt("","All countries")+COUNTRIES.map(function(c){return opt(c,c)}).join("");
+  playerOptions();
+  $("fcs").onchange=function(){F.c=this.value;F.p="";playerOptions();render()};
+  $("fps").onchange=function(){F.p=this.value;if(F.p)F.t="";render()};
+  var ft=$("ft");ft.innerHTML='<span class="flabel">Tier</span>';TIERS.forEach(function(t){
+    var b=document.createElement("button");b.className="chip";b.type="button";b.setAttribute("aria-pressed","false");b.dataset.t=t[2];b.textContent=t[2];
+    b.onclick=function(){F.t=F.t===t[2]?"":t[2];render()};ft.appendChild(b)});
+  $("reset").onclick=function(){F={c:"",p:"",t:""};playerOptions();render()};
+}
+function syncChips(){
+  var lock=F.p&&!F.c;
+  $("fcs").value=lock?byName[F.p].country:F.c;
+  $("fcs").disabled=!!lock;
+  $("fcs").title=lock?"Set the player back to All players to change the country":"";
+  $("fps").value=F.p;
+  document.querySelectorAll("#ft .chip").forEach(function(b){b.disabled=!!F.p;b.setAttribute("aria-pressed",F.t===b.dataset.t?"true":"false")});
+}
+
+/* Spotlight and KPIs */
+function renderTop(S){
+  var s=$("spot");
+  if(!S.length){s.innerHTML='<div class="empty">No batters match these filters.</div>';$("kpis").innerHTML="";return}
+  var r=S[0],nx=S[1];
+  s.innerHTML='<div class="tag">'+(anyF()?'Top of selection':'World No.1')+'</div><div class="no">'+r.rank+'</div>'+
+   '<div class="nm">'+r.name+'</div><div class="meta">'+dotc(r.country)+r.country+' <span class="pill">'+r.tier+'</span> <span class="pill">'+r.band+'</span></div>'+
+   '<div class="pts">'+r.points+'<small>points'+(nx?', leads next by '+(r.points-nx.points):'')+'</small></div>';
+  var pts=S.map(function(x){return x.points}),cs={};S.forEach(function(x){cs[x.country]=1});
+  var top10=S.filter(function(x){return x.rank<=10}).length;
+  var K=[["Batters",S.length,"of "+ROWS.length+" ranked"],["Countries",Object.keys(cs).length,"of "+COUNTRIES.length+" represented"],["Average points",avg(pts).toFixed(1),"mean rating"],
+   ["Median points",median(pts).toFixed(1),"middle batter"],["Spread",Math.max.apply(null,pts)-Math.min.apply(null,pts),"highest minus lowest"],["Top 10 share",Math.round(top10/S.length*100)+"%",top10+" inside the top 10"]];
+  $("kpis").innerHTML=K.map(function(k){return '<div class="kpi"><div class="k">'+k[0]+'</div><div class="v">'+k[1]+'</div><div class="n">'+k[2]+'</div></div>'}).join("");
+}
+
+/* Ladder */
+function renderLadder(S){
+  var h="",last="",lastRank=0;
+  if(!S.length){$("ladder").innerHTML='<div class="empty">Nothing to show.</div>';$("vnote").textContent="";return}
+  S.forEach(function(r){
+    if(r.tier!==last){h+='<div class="tierrow">'+r.tier+'</div>';last=r.tier}
+    if(lastRank&&r.rank-lastRank>1&&!anyF())h+='<div class="vacant">Rank '+(lastRank+1)+' is not in the source data</div>';
+    lastRank=r.rank;
+    var w=Math.max(2,(r.points-600)/(maxPts-600)*100);
+    h+='<div class="lrow" data-r="'+r.rank+'"><div class="rk">'+r.rank+'</div><div class="who">'+dotc(r.country)+'<span>'+r.name+'</span><i>'+r.code+'</i></div><div class="track"><div class="bar" style="width:'+Math.max(w,0)+'%;background:'+CC[r.country]+'"></div></div><div class="pt">'+r.points+'</div></div>';
+  });
+  $("ladder").innerHTML=h;
+  $("vnote").textContent="Rank 13 does not appear in the rankings table. Rank 14 follows rank 12.";
+}
+
+/* Country dot strip */
+function renderStrip(S){
+  var lo=600,hi=820,ticks=[600,650,700,750,800],h="";
+  var pc=function(v){return (v-lo)/(hi-lo)*100};
+  h+='<div></div><div class="axis">'+ticks.map(function(t){return '<span style="left:'+pc(t)+'%">'+t+'</span>'}).join("")+'</div>';
+  var set={};S.forEach(function(r){set[r.rank]=1});
+  COUNTRIES.forEach(function(c){
+    var all=ROWS.filter(function(r){return r.country===c});
+    var vis=all.filter(function(r){return set[r.rank]});
+    if(!vis.length)return;
+    h+='<div class="cn">'+dotc(c)+c+' <small>'+vis.length+'</small></div><div class="lane">'+ticks.map(function(t){return '<div class="gl" style="left:'+pc(t)+'%"></div>'}).join("")+
+      all.map(function(r){return '<div class="pd" data-r="'+r.rank+'" style="left:'+pc(r.points)+'%;background:'+CC[c]+';opacity:'+(set[r.rank]?1:.18)+'">'+r.rank+'</div>'}).join("")+'</div>';
+  });
+  $("strip").innerHTML=h;
+}
+
+/* Staircase */
+function renderStairs(S){
+  var set={};S.forEach(function(r){set[r.rank]=1});
+  var W=560,H=300,L=44,R=16,T=18,B=34,lo=600,hi=820;
+  var x=function(rk){return L+(rk-1)/14*(W-L-R)},y=function(p){return T+(hi-p)/(hi-lo)*(H-T-B)};
+  var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Points by rank">';
+  [600,650,700,750,800].forEach(function(t){s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(t)+'" y2="'+y(t)+'" stroke="#1c2721"/><text x="'+(L-8)+'" y="'+(y(t)+4)+'" text-anchor="end">'+t+'</text>'});
+  for(var k=1;k<=15;k++)s+='<text x="'+x(k)+'" y="'+(H-12)+'" text-anchor="middle">'+k+'</text>';
+  var pts=ROWS.map(function(r){return x(r.rank)+","+y(r.points)}).join(" ");
+  var area="M"+x(1)+","+y(lo)+" "+ROWS.map(function(r){return "L"+x(r.rank)+","+y(r.points)}).join(" ")+" L"+x(15)+","+y(lo)+"Z";
+  s+='<path d="'+area+'" fill="rgba(229,72,77,.10)"/><polyline points="'+pts+'" fill="none" stroke="#e5484d" stroke-width="2"/>';
+  var a=ROWS[11],b=ROWS[12];
+  s+='<line x1="'+x(13)+'" x2="'+x(13)+'" y1="'+T+'" y2="'+(H-B)+'" stroke="#3a4a40" stroke-dasharray="3 4"/><text x="'+x(13)+'" y="'+(T+10)+'" text-anchor="middle">13 vacant</text>';
+  var big=ROWS.slice(1).reduce(function(m,r){return r.gapAbove>m.gapAbove?r:m},ROWS[1]);
+  ROWS.forEach(function(r){
+    var on=set[r.rank],isBig=r===big;
+    s+='<circle class="sd" data-r="'+r.rank+'" cx="'+x(r.rank)+'" cy="'+y(r.points)+'" r="'+(isBig?7:5.5)+'" fill="'+CC[r.country]+'" stroke="#0b0f0d" stroke-width="2" opacity="'+(on?1:.2)+'"/>';
+  });
+  s+='<text x="'+(x(big.rank)+10)+'" y="'+(y(big.points)-10)+'" style="fill:#f2b84b">biggest step: '+big.gapAbove+' points</text></svg>';
+  $("stairs").innerHTML=s;
+  var pr=ROWS.filter(function(r){return r.rank>1}),sm=pr.reduce(function(m,r){return r.gapAbove<m.gapAbove?r:m},pr[0]);
+  $("stairsub").textContent="Points by rank. The biggest drop is "+big.gapAbove+" points going into "+big.name+" at #"+big.rank+"; the smallest is "+sm.gapAbove+(sm.gapAbove===1?" point":" points")+" into "+sm.name+" at #"+sm.rank+".";
+}
+
+/* Table */
+var COLS=[["rank","Rank"],["name","Player"],["country","Country"],["region","Region"],["points","Points"],["gapTop","Gap to #1"],["gapAbove","Gap above"],["inCountry","In country"],["band","Band"],["hand","Hand"],["role","Role"],["age","Age"]];
+function renderTable(S){
+  $("tbl").querySelector("thead").innerHTML="<tr>"+COLS.map(function(c){return '<th data-k="'+c[0]+'" tabindex="0" aria-sort="'+(SORT.k===c[0]?(SORT.dir>0?"ascending":"descending"):"none")+'">'+c[1]+'</th>'}).join("")+"</tr>";
+  var rows=S.slice().sort(function(a,b){var x=a[SORT.k],y=b[SORT.k];return (x>y?1:x<y?-1:0)*SORT.dir||a.rank-b.rank});
+  $("tbl").querySelector("tbody").innerHTML=rows.length?rows.map(function(r){
+    return '<tr data-r="'+r.rank+'"><td class="num">'+r.rank+'</td><td>'+r.name+'</td><td>'+dotc(r.country)+' '+r.country+'</td><td>'+r.region+'</td><td class="num">'+r.points+'</td><td class="num">'+(r.gapTop?'-'+r.gapTop:'0')+'</td><td class="num">'+(r.gapAbove?'-'+r.gapAbove:'0')+'</td><td class="num">#'+r.inCountry+'</td><td><span class="pill'+(r.band==="750+"?" hi":"")+'">'+r.band+'</span></td><td>'+r.hand+'</td><td>'+r.role+'</td><td class="num">'+r.age+'</td></tr>'}).join(""):'<tr><td colspan="12" class="empty">No batters match these filters.</td></tr>';
+  $("tbl").querySelectorAll("th").forEach(function(th){
+    var go=function(){var k=th.dataset.k;if(SORT.k===k)SORT.dir*=-1;else{SORT.k=k;SORT.dir=1}renderTable(S)};
+    th.onclick=go;th.onkeydown=function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}};
+  });
+}
+
+function render(){
+  var S=ROWS.filter(inF);
+  syncChips();renderTop(S);renderLadder(S);renderStrip(S);renderStairs(S);renderTable(S);
+}
+
+/* Tooltip */
+var tip=$("tip");
+document.addEventListener("mousemove",function(e){
+  var el=e.target.closest("[data-r]");
+  if(!el){tip.style.opacity=0;return}
+  tip.innerHTML=tipHTML(byRank[el.dataset.r]);tip.style.opacity=1;
+  var x=e.clientX+14,y=e.clientY+14;if(x+250>innerWidth)x=e.clientX-254;if(y+130>innerHeight)y=e.clientY-120;
+  tip.style.left=x+"px";tip.style.top=y+"px";
+});
+
+buildFilters();render();
+</script>
+
+
+</body></html>
